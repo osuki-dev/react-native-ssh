@@ -8,14 +8,26 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/osuki-dev/react-native-ssh"
-rust-version = "1.85"
+rust-version = "1.89"
 
 [workspace.dependencies]
 # SSH. Crypto backend is aws-lc-rs (default, AWS maintained, FIPS lineage).
 # `flate2` (compression) is deliberately NOT enabled: no benefit on mobile
 # links and it is where the CVE-2026-46702 decompression-bomb class lives.
-# `des` / `dsa` are insecure and must never be enabled.
-russh = { version = "0.64.1", default-features = false, features = ["aws-lc-rs", "rsa"] }
+# `cipher-3des` / `key-dsa` / `hash-sha1` are insecure and must never be enabled.
+# Since 0.66 every algorithm is opt-in: this list is what
+# `connection::preferred_algorithms` and the supported key formats need.
+russh = { version = "0.67.1", default-features = false, features = [
+  "aws-lc-rs",
+  "cipher-aes-ctr",
+  "cipher-aes-gcm",
+  "kex-dh",
+  "kex-ecdh",
+  "kex-mlkem",
+  "key-ecdsa",
+  "key-encryption",
+  "key-rsa",
+] }
 tokio = { version = "1.47", features = ["rt-multi-thread", "net", "sync", "time", "io-util", "macros"] }
 thiserror = "2"
 log = "0.4"
