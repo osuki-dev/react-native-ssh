@@ -101,10 +101,10 @@ impl server::Handler for TestHandler {
     async fn auth_publickey(
         &mut self,
         _user: &str,
-        key: &PublicKey,
+        key: server::VerifiedPublicKey<'_>,
     ) -> Result<ServerAuth, Self::Error> {
         Ok(match &self.cfg.authorized {
-            Some(k) if k.key_data() == key.key_data() => ServerAuth::Accept,
+            Some(k) if k.key_data() == key.public_key.key_data() => ServerAuth::Accept,
             _ => ServerAuth::reject(),
         })
     }
@@ -191,13 +191,12 @@ impl server::Handler for TestHandler {
 async fn start_server(cfg: TestServer) -> (u16, HostKey) {
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
     let expected = HostKey::from_public_key(host_key.public_key());
-    let config = Arc::new(server::Config {
-        inactivity_timeout: Some(Duration::from_secs(30)),
-        auth_rejection_time: Duration::from_millis(10),
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.inactivity_timeout = Some(Duration::from_secs(30));
+    config.auth_rejection_time = Duration::from_millis(10);
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut srv = cfg;
@@ -602,12 +601,11 @@ async fn connect_refused_and_timeout() {
 #[tokio::test(flavor = "multi_thread")]
 async fn server_drop_reports_disconnected() {
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time: Duration::from_millis(10),
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time = Duration::from_millis(10);
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut srv = TestServer {
@@ -776,11 +774,10 @@ async fn shell_setup_times_out_when_server_ignores_requests() {
         }
     }
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
@@ -812,12 +809,11 @@ async fn shell_setup_times_out_when_server_ignores_requests() {
 #[tokio::test(flavor = "multi_thread")]
 async fn server_drop_with_open_shell_reports_both_events() {
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time: Duration::from_millis(10),
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time = Duration::from_millis(10);
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut srv = TestServer {
@@ -914,11 +910,10 @@ async fn refused_shell_request_is_an_error() {
         }
     }
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
@@ -978,12 +973,11 @@ async fn pinned_host_key_algorithm_is_offered_first() {
     let rsa = PrivateKey::new(rsa_pair.into(), "").unwrap();
     let ed_fp = HostKey::from_public_key(ed.public_key());
     let rsa_fp = HostKey::from_public_key(rsa.public_key());
-    let config = Arc::new(server::Config {
-        auth_rejection_time: Duration::from_millis(10),
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![ed, rsa],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time = Duration::from_millis(10);
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![ed, rsa];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut srv = TestServer {
@@ -1108,11 +1102,10 @@ async fn perf_shell_throughput() {
     }
 
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
@@ -1315,12 +1308,11 @@ async fn perf_latency_and_ciphers() {
             cipher: std::borrow::Cow::Owned(vec![name]),
             ..Default::default()
         };
-        let config = Arc::new(server::Config {
-            auth_rejection_time_initial: Some(Duration::from_millis(0)),
-            keys: vec![host_key],
-            preferred,
-            ..Default::default()
-        });
+        let mut config = server::Config::default();
+        config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+        config.keys = vec![host_key];
+        config.preferred = preferred;
+        let config = Arc::new(config);
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -1362,11 +1354,10 @@ async fn weak_rsa_keys_are_refused() {
     let rsa_pair =
         russh::keys::ssh_key::private::RsaKeypair::random(&mut rand::rng(), 1024).unwrap();
     let weak = PrivateKey::new(rsa_pair.into(), "").unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![weak.clone()],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![weak.clone()];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut srv = TestServer {
@@ -1448,9 +1439,9 @@ async fn second_factor_after_password_and_after_key() {
         async fn auth_publickey(
             &mut self,
             _u: &str,
-            key: &PublicKey,
+            key: server::VerifiedPublicKey<'_>,
         ) -> Result<ServerAuth, Self::Error> {
-            if key.key_data() == self.authorized.key_data() {
+            if key.public_key.key_data() == self.authorized.key_data() {
                 self.first_ok = true;
                 Ok(ServerAuth::Reject {
                     proceed_with_methods: Some(MethodSet::from(
@@ -1491,12 +1482,11 @@ async fn second_factor_after_password_and_after_key() {
     let kp = rnssh_core::keys::generate_key_pair(KeyType::Ed25519, None, None).unwrap();
     let authorized = PublicKey::from_openssh(&kp.public_key).unwrap();
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time: Duration::from_millis(10),
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time = Duration::from_millis(10);
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut srv = TwoFactor { authorized };
@@ -1612,11 +1602,10 @@ async fn start_echo_target() -> u16 {
 
 async fn start_forwarding_server() -> (u16, tokio::task::JoinHandle<()>) {
     let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-    let config = Arc::new(server::Config {
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let task = tokio::spawn(async move {

@@ -124,9 +124,9 @@ What *this* package guarantees, independent of upstream:
   `connectTimeoutMs` (hard ceiling 10 min), and `connect({ signal })` aborts
   the attempt at any point (`rnssh_connection_cancel`: unparks the prompt,
   aborts the task, reports `CANCELLED`, releases the context exactly once). A thrown or dropped callback is a
-  rejection. russh consults the host key only on the initial key exchange;
-  later re-keys happen inside the already authenticated transport and are not
-  re-verified by upstream — nothing this layer can hook.
+  rejection. The app is asked once, on the initial key exchange;
+  a later re-key that presents a different host key ends the connection
+  (russh's default `check_server_key_rekey`).
 * **Channel requests are confirmed.** russh only *sends* PTY / shell / exec
   requests; this layer waits for the server's accept/refuse reply (with a
   timeout) and turns a refusal into `PROTOCOL` instead of a silently dead
@@ -155,10 +155,12 @@ Upstream choices:
   builds need only a C compiler — no CMake, Go or bindgen.
 * **Compression is off** (`flate2` not enabled). No benefit on mobile links
   and it removes the decompression-bomb class (CVE-2026-46702) entirely.
-* `des` / `dsa` features are never enabled.
-* russh floor: **0.64.1** (includes the upstream agent-protocol allocation fix). CI runs
-  `cargo audit`.
-* russh 0.64 preserves server-side `partial_success`, so the in-process tests
+* `cipher-3des` / `key-dsa` / `hash-sha1` features are never enabled.
+* russh floor: **0.67.1** (bounded `EXT_INFO` / auth replies, zero packet size,
+  host key re-check on re-key, server-opened channels rejected). Its algorithms
+  are opt-in crate features; `rust/Cargo.toml` enables only what the policy
+  above uses. CI runs `cargo audit`.
+* russh preserves server-side `partial_success`, so the in-process tests
   cover password/key accepted → keyboard-interactive OTP via
   `onKeyboardInteractive` directly.
 * **Known upstream advisory, accepted with mitigation:** RUSTSEC-2023-0071,

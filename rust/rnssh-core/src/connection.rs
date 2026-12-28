@@ -425,14 +425,13 @@ impl Connection {
         events: Arc<dyn ConnectionEvents>,
         user_wait: Arc<UserWait>,
     ) -> Result<Connection> {
-        let config = Arc::new(client::Config {
-            client_id: SshId::Standard(Cow::Owned(format!("SSH-2.0-rnssh_{}", crate::VERSION))),
-            preferred: preferred_algorithms_with_host_keys(&options.host_key_algorithms),
-            keepalive_interval: options.keepalive_interval,
-            keepalive_max: options.keepalive_max,
-            nodelay: true,
-            ..Default::default()
-        });
+        let mut config = client::Config::default();
+        config.client_id = SshId::Standard(Cow::Owned(format!("SSH-2.0-rnssh_{}", crate::VERSION)));
+        config.preferred = preferred_algorithms_with_host_keys(&options.host_key_algorithms);
+        config.keepalive_interval = options.keepalive_interval;
+        config.keepalive_max = options.keepalive_max;
+        config.nodelay = true;
+        let config = Arc::new(config);
 
         let host_key_slot = Arc::new(Mutex::new(None));
         let weak_host_key = Arc::new(Mutex::new(None));

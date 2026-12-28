@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use russh::keys::{Algorithm, HashAlg, PrivateKey, PublicKey};
+use russh::keys::{Algorithm, HashAlg, PrivateKey};
 use russh::server::{self, Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId, MethodKind, MethodSet, Pty};
 use tokio::net::TcpListener;
@@ -112,10 +112,14 @@ impl server::Handler for Handler {
         }
     }
 
-    async fn auth_publickey(&mut self, user: &str, key: &PublicKey) -> Result<Auth, Self::Error> {
+    async fn auth_publickey(
+        &mut self,
+        user: &str,
+        key: server::VerifiedPublicKey<'_>,
+    ) -> Result<Auth, Self::Error> {
         log::info!(
             "publickey auth for {user}: {}",
-            key.fingerprint(HashAlg::Sha256)
+            key.public_key.fingerprint(HashAlg::Sha256)
         );
         Ok(if user == "key" {
             Auth::Accept
@@ -330,13 +334,12 @@ pub fn config() -> (Arc<server::Config>, String) {
         _ => PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap(),
     };
     let fp = host_key.fingerprint(HashAlg::Sha256).to_string();
-    let config = Arc::new(server::Config {
-        inactivity_timeout: Some(Duration::from_secs(3600)),
-        auth_rejection_time: Duration::from_millis(200),
-        auth_rejection_time_initial: Some(Duration::from_millis(0)),
-        keys: vec![host_key],
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.inactivity_timeout = Some(Duration::from_secs(3600));
+    config.auth_rejection_time = Duration::from_millis(200);
+    config.auth_rejection_time_initial = Some(Duration::from_millis(0));
+    config.keys = vec![host_key];
+    let config = Arc::new(config);
     (config, fp)
 }
 
